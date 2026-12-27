@@ -26,9 +26,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,7 +42,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -60,6 +66,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -109,45 +116,125 @@ private const val ST_CONNECTED = "Connected"
 private const val ST_FAILED = "Failed"
 private const val ST_LOST = "Link lost"
 
-private val Cyan = Color(0xFF3DD9FF)
-private val Teal = Color(0xFF14B8A6)
-private val Emerald = Color(0xFF22E07A)
-private val Amber = Color(0xFFFFB020)
-private val Crimson = Color(0xFFE11D2E)
-private val TextDim = Color(0xFFB4C2D6)
-private val PanelShape = RoundedCornerShape(26.dp)
+val Cyan = Color(0xFF3DD9FF)
+val Teal = Color(0xFF14B8A6)
+val Emerald = Color(0xFF22E07A)
+val Amber = Color(0xFFFFB020)
+val Crimson = Color(0xFFE11D2E)
+val TextDim = Color(0xFFD0DAE8)
+val PanelShape = RoundedCornerShape(28.dp)
+val PlateShape = RoundedCornerShape(26.dp)
 
-private val MetalV = Brush.verticalGradient(
+val MetalV = Brush.verticalGradient(
     listOf(Color(0xFFFAFBFC), Color(0xFFC9D0D8), Color(0xFF8A94A0), Color(0xFFDDE2E8))
 )
-private val MetalDark = Brush.verticalGradient(
+val MetalDark = Brush.verticalGradient(
     listOf(Color(0xFFB9C1CB), Color(0xFF6C7683), Color(0xFF3B444F), Color(0xFF8A94A0))
 )
-private val RedDome = Brush.verticalGradient(
+val RedDome = Brush.verticalGradient(
     listOf(Color(0xFFFF7A84), Color(0xFFE11D2E), Color(0xFF9E0B18))
 )
 
 val LocalGlass = compositionLocalOf { 0.18f }
 
+// ================= Liquid glass (clear glass, wallpaper stays visible) =================
 @Composable
-private fun Modifier.glass(): Modifier {
-    val a = LocalGlass.current
+fun Modifier.liquid(
+    shape: Shape = PanelShape,
+    tint: Color = Color.White,
+    tintAlpha: Float? = null
+): Modifier {
+    val base = tintAlpha ?: (LocalGlass.current * 0.55f)
     return this
-        .background(Color(0xFF0B1424).copy(alpha = 0.22f), PanelShape)
-        .background(
-            Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = a * 1.5f), Color.White.copy(alpha = a * 0.55f))
-            ),
-            PanelShape
-        )
+        .clip(shape)
+        .drawBehind {
+            // light scrim so white text stays readable
+            drawRect(Color.Black.copy(alpha = 0.12f))
+            // clear glass body
+            drawRect(
+                Brush.linearGradient(
+                    listOf(
+                        tint.copy(alpha = base * 1.3f),
+                        tint.copy(alpha = base * 0.30f),
+                        tint.copy(alpha = base * 0.80f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, size.height)
+                )
+            )
+            // top sheen
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
+                    startY = 0f, endY = size.height * 0.35f
+                )
+            )
+            // specular glint: top-left
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = 0.34f), Color.Transparent),
+                    center = Offset(0f, 0f),
+                    radius = size.maxDimension * 0.55f
+                )
+            )
+            // soft rim light: bottom-right
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = 0.20f), Color.Transparent),
+                    center = Offset(size.width, size.height),
+                    radius = size.maxDimension * 0.45f
+                )
+            )
+        }
         .border(
-            1.dp,
-            Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.60f), Color.White.copy(alpha = 0.08f))
+            1.5.dp,
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.95f),
+                    Color.White.copy(alpha = 0.12f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color.White.copy(alpha = 0.70f)
+                )
             ),
-            PanelShape
+            shape
         )
 }
+
+fun Modifier.card(): Modifier {
+    val s = RoundedCornerShape(20.dp)
+    return this
+        .clip(s)
+        .background(Color.White.copy(alpha = 0.10f))
+        .border(
+            1.dp,
+            Brush.linearGradient(
+                listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.10f))
+            ),
+            s
+        )
+}
+
+fun Modifier.metalPlate(): Modifier = this
+    .clip(PlateShape)
+    .background(
+        Brush.verticalGradient(
+            listOf(Color(0xFF6A7583), Color(0xFF3E4752), Color(0xFF2C343E), Color(0xFF4B5562))
+        )
+    )
+    .drawBehind {
+        var y = 0f
+        while (y < size.height) {
+            drawLine(Color.White.copy(alpha = 0.05f), Offset(0f, y), Offset(size.width, y), 1f)
+            y += 4f
+        }
+    }
+    .border(
+        2.dp,
+        Brush.verticalGradient(
+            listOf(Color(0xFFF2F4F7), Color(0xFF7F8A97), Color(0xFFE0E5EA))
+        ),
+        PlateShape
+    )
 
 private fun two(n: Int): String = abs(n).toString().padStart(2, '0')
 
@@ -176,10 +263,12 @@ class MainActivity : ComponentActivity() {
     private var maxThrottle by mutableIntStateOf(99)
     private var maxSteer by mutableIntStateOf(60)
     private var wheelLock by mutableIntStateOf(135)
-    private var dim by mutableIntStateOf(20)
+    private var dim by mutableIntStateOf(0)
     private var glassPct by mutableIntStateOf(18)
+    private var autoOff by mutableStateOf(false)
     private var wallVersion by mutableIntStateOf(0)
     private var showSettings by mutableStateOf(false)
+    private var showPicker by mutableStateOf(false)
     private var editorBmp by mutableStateOf<Bitmap?>(null)
 
     // bluetooth state
@@ -229,8 +318,9 @@ class MainActivity : ComponentActivity() {
         maxThrottle = prefs.getInt("maxT", 99).coerceIn(10, 99)
         maxSteer = prefs.getInt("maxS", 60).coerceIn(10, 60)
         wheelLock = prefs.getInt("lock", 135).coerceIn(60, 180)
-        dim = prefs.getInt("dim", 20).coerceIn(0, 80)
+        dim = prefs.getInt("dim2", 0).coerceIn(0, 80)
         glassPct = prefs.getInt("glass", 18).coerceIn(5, 40)
+        autoOff = prefs.getBoolean("autoOff", false)
 
         askPermissions()
 
@@ -266,11 +356,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val devs = paired.map { Dev(it.name ?: it.address, it.address) }
-
             MaterialTheme(colorScheme = darkColorScheme()) {
                 CompositionLocalProvider(LocalGlass provides glassPct / 100f) {
                     Box(Modifier.fillMaxSize().background(Color(0xFF06101F))) {
+                        // original wallpaper, no blur
                         val w = wall
                         if (w != null) {
                             Image(
@@ -282,25 +371,26 @@ class MainActivity : ComponentActivity() {
                         } else {
                             DefaultWallpaper()
                         }
-                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim / 100f)))
+                        if (dim > 0) {
+                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim / 100f)))
+                        }
+
+                        val devs = paired.map { Dev(it.name ?: it.address, it.address) }
 
                         BoatScreen(
                             status = status,
                             connected = connected,
                             deviceName = deviceName,
-                            btOn = btOn,
                             devices = devs,
                             selectedAddr = selected?.address,
                             throttle = throttle,
                             steer = steer,
                             powerOn = powerOn,
+                            autoOff = autoOff,
                             maxThrottle = maxThrottle,
                             maxSteer = maxSteer,
                             lockDeg = wheelLock,
-                            onSelect = { d ->
-                                if (!connected) selected = paired.firstOrNull { it.address == d.address }
-                            },
-                            onBtRow = { onBtRowClick() },
+                            onOpenPicker = { openPicker() },
                             onThrottle = { if (powerOn) throttle = it.coerceIn(-maxThrottle, maxThrottle) },
                             onSteer = { steer = it },
                             onPower = { on ->
@@ -312,13 +402,25 @@ class MainActivity : ComponentActivity() {
                             onSettings = { showSettings = true }
                         )
 
-                        if (showSettings) {
-                            SettingsScreen(
+                        AnimatedVisibility(
+                            visible = showSettings,
+                            enter = fadeIn() + slideInHorizontally(initialOffsetX = { it / 3 }),
+                            exit = fadeOut() + slideOutHorizontally(targetOffsetX = { it / 3 })
+                        ) {
+                            SettingsOverlay(
+                                status = status,
+                                connected = connected,
+                                deviceName = deviceName,
                                 maxThrottle = maxThrottle,
                                 maxSteer = maxSteer,
                                 wheelLock = wheelLock,
                                 dim = dim,
                                 glass = glassPct,
+                                autoOff = autoOff,
+                                onAutoOff = { v ->
+                                    autoOff = v
+                                    prefs.edit().putBoolean("autoOff", v).apply()
+                                },
                                 onMaxThrottle = { v ->
                                     maxThrottle = v.coerceIn(10, 99)
                                     throttle = throttle.coerceIn(-maxThrottle, maxThrottle)
@@ -334,18 +436,41 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onDim = { v ->
                                     dim = v.coerceIn(0, 80)
-                                    prefs.edit().putInt("dim", dim).apply()
+                                    prefs.edit().putInt("dim2", dim).apply()
                                 },
                                 onGlass = { v ->
                                     glassPct = v.coerceIn(5, 40)
                                     prefs.edit().putInt("glass", glassPct).apply()
                                 },
+                                onOpenPicker = { openPicker() },
                                 onPickWallpaper = { pickImage.launch("image/*") },
                                 onResetWallpaper = {
                                     File(filesDir, "wallpaper.jpg").delete()
                                     wallVersion++
                                 },
                                 onClose = { showSettings = false }
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = showPicker,
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            DevicePicker(
+                                btOn = btOn,
+                                devices = devs,
+                                selectedAddr = selected?.address,
+                                connected = connected,
+                                onSelect = { d ->
+                                    if (!connected) selected = paired.firstOrNull { it.address == d.address }
+                                },
+                                onTurnOn = { onBtRowClick() },
+                                onConnect = {
+                                    showPicker = false
+                                    connectSelected()
+                                },
+                                onClose = { showPicker = false }
                             )
                         }
 
@@ -424,6 +549,12 @@ class MainActivity : ComponentActivity() {
         } catch (e: SecurityException) {
             paired = emptyList()
         }
+    }
+
+    private fun openPicker() {
+        if (!hasBtPerm()) askPermissions()
+        refreshPaired()
+        showPicker = true
     }
 
     private fun onBtRowClick() {
@@ -552,7 +683,7 @@ class MainActivity : ComponentActivity() {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
                 var sample = 1
-                while (bounds.outWidth / sample > 2200 || bounds.outHeight / sample > 2200) sample *= 2
+                while (bounds.outWidth / sample > 3600 || bounds.outHeight / sample > 3600) sample *= 2
                 val opts = BitmapFactory.Options().apply { inSampleSize = sample }
                 var bmp = contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it, null, opts)
@@ -588,7 +719,7 @@ class MainActivity : ComponentActivity() {
         Thread {
             try {
                 File(filesDir, "wallpaper.jpg").outputStream().use {
-                    bmp.compress(Bitmap.CompressFormat.JPEG, 92, it)
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 100, it)
                 }
                 wallVersion++
                 editorBmp = null
@@ -606,17 +737,16 @@ fun BoatScreen(
     status: String,
     connected: Boolean,
     deviceName: String,
-    btOn: Boolean,
     devices: List<Dev>,
     selectedAddr: String?,
     throttle: Int,
     steer: Int,
     powerOn: Boolean,
+    autoOff: Boolean,
     maxThrottle: Int,
     maxSteer: Int,
     lockDeg: Int,
-    onSelect: (Dev) -> Unit,
-    onBtRow: () -> Unit,
+    onOpenPicker: () -> Unit,
     onThrottle: (Int) -> Unit,
     onSteer: (Int) -> Unit,
     onPower: (Boolean) -> Unit,
@@ -631,26 +761,27 @@ fun BoatScreen(
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // ---------- LEFT: throttle ----------
+        // ---------- LEFT: full metal throttle ----------
         Column(
             Modifier
-                .width(116.dp)
+                .width(124.dp)
                 .fillMaxHeight()
-                .glass()
+                .metalPlate()
                 .padding(horizontal = 6.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             PowerToggle(powerOn, onPower)
             Spacer(Modifier.height(4.dp))
-            Text("FWD", color = Emerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("FWD", color = Emerald, fontSize = 12.sp, fontWeight = FontWeight.Black)
             ThrottleSlider(
                 value = throttle,
                 maxV = maxThrottle,
                 enabled = powerOn,
+                autoOff = autoOff,
                 onChange = onThrottle,
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
-            Text("BACK", color = Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("BACK", color = Amber, fontSize = 12.sp, fontWeight = FontWeight.Black)
         }
 
         // ---------- CENTER: info card ----------
@@ -658,7 +789,7 @@ fun BoatScreen(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .glass()
+                .liquid()
                 .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -676,7 +807,7 @@ fun BoatScreen(
                 Row(
                     Modifier
                         .clip(bs)
-                        .background(col.copy(alpha = 0.18f))
+                        .background(col.copy(alpha = 0.20f))
                         .border(2.dp, col, bs)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -693,52 +824,24 @@ fun BoatScreen(
                 )
             }
 
-            // paired devices row
-            val rs = RoundedCornerShape(18.dp)
+            // paired devices row -> opens picker window
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(rs)
-                    .background(Color.White.copy(alpha = 0.09f))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), rs)
-                    .clickable(onClick = onBtRow)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .card()
+                    .clickable(onClick = onOpenPicker)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BtIcon(Color(0xFF5CB0FF), 30.dp)
+                BtIcon(Color(0xFF7CC0FF), 30.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Bluetooth / Paired Devices", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    when {
-                        !btOn -> Text("Bluetooth is OFF - tap to turn ON", color = Amber, fontSize = 13.sp)
-                        devices.isEmpty() -> Text("No paired device. Pair $TARGET_NAME in phone Bluetooth settings.", color = TextDim, fontSize = 12.sp)
-                        else -> {
-                            Text("PAIRED DEVICES (tap to select):", color = TextDim, fontSize = 11.sp)
-                            Spacer(Modifier.height(4.dp))
-                            Row(
-                                Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                devices.forEach { d ->
-                                    val sel = d.address == selectedAddr
-                                    val cs = RoundedCornerShape(12.dp)
-                                    Text(
-                                        d.name,
-                                        color = if (sel) Color.White else TextDim,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        modifier = Modifier
-                                            .clip(cs)
-                                            .background(if (sel) Teal.copy(alpha = 0.40f) else Color.Transparent)
-                                            .border(1.dp, if (sel) Cyan else Color.White.copy(alpha = 0.22f), cs)
-                                            .clickable { onSelect(d) }
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Text(
+                        if (devices.isEmpty()) "Tap to open paired devices"
+                        else "PAIRED DEVICES: " + devices.joinToString("  •  ") { it.name },
+                        color = TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Text("›", color = TextDim, fontSize = 30.sp)
             }
@@ -788,7 +891,7 @@ fun BoatScreen(
             }
         }
 
-        // ---------- RIGHT: steering wheel ----------
+        // ---------- RIGHT: metal steering wheel ----------
         Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
             SteeringWheel(
                 steer = steer,
@@ -803,84 +906,238 @@ fun BoatScreen(
     }
 }
 
-// ================= Settings =================
+// ================= Device picker (liquid glass window) =================
 @Composable
-fun SettingsScreen(
+fun DevicePicker(
+    btOn: Boolean,
+    devices: List<Dev>,
+    selectedAddr: String?,
+    connected: Boolean,
+    onSelect: (Dev) -> Unit,
+    onTurnOn: () -> Unit,
+    onConnect: () -> Unit,
+    onClose: () -> Unit
+) {
+    BackHandler(onBack = onClose)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.22f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() }
+            .windowInsetsPadding(WindowInsets.displayCutout),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth(0.62f)
+                .fillMaxHeight(0.88f)
+                .liquid(RoundedCornerShape(32.dp))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                .padding(18.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BtIcon(Color(0xFF7CC0FF), 28.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Paired Devices", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        if (btOn) "Select a device, then press CONNECT" else "Bluetooth is OFF",
+                        color = if (btOn) TextDim else Amber, fontSize = 12.sp
+                    )
+                }
+                GlassPill("✕", Color(0xFFCBD5E1), Modifier.width(56.dp), onClick = onClose)
+            }
+            Spacer(Modifier.height(12.dp))
+
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!btOn) {
+                    Text(
+                        "Turn Bluetooth on to see paired devices.",
+                        color = TextDim, fontSize = 14.sp, modifier = Modifier.padding(8.dp)
+                    )
+                } else if (devices.isEmpty()) {
+                    Text(
+                        "No paired devices. Pair $TARGET_NAME in phone Bluetooth settings first.",
+                        color = TextDim, fontSize = 14.sp, modifier = Modifier.padding(8.dp)
+                    )
+                }
+                devices.forEach { d ->
+                    val sel = d.address == selectedAddr
+                    val rs = RoundedCornerShape(20.dp)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(rs)
+                            .background(if (sel) Teal.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f))
+                            .border(if (sel) 2.dp else 1.dp, if (sel) Cyan else Color.White.copy(alpha = 0.30f), rs)
+                            .clickable { onSelect(d) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BtIcon(if (sel) Cyan else TextDim, 26.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(d.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(d.address, color = TextDim, fontSize = 12.sp)
+                        }
+                        if (sel) Text("✓", color = Cyan, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!btOn) {
+                    GlassPill("TURN ON", Amber, Modifier.weight(1f), onClick = onTurnOn)
+                }
+                GlassPill("CANCEL", Color(0xFFCBD5E1), Modifier.weight(1f), onClick = onClose)
+                GlassPill(
+                    text = if (connected) "DISCONNECT" else "CONNECT",
+                    tint = if (connected) Color(0xFF64748B) else Color(0xFF6C5CE7),
+                    modifier = Modifier.weight(1.3f),
+                    onClick = onConnect
+                )
+            }
+        }
+    }
+}
+
+// ================= Settings (half-screen liquid glass window) =================
+@Composable
+fun SettingsOverlay(
+    status: String,
+    connected: Boolean,
+    deviceName: String,
     maxThrottle: Int,
     maxSteer: Int,
     wheelLock: Int,
     dim: Int,
     glass: Int,
+    autoOff: Boolean,
+    onAutoOff: (Boolean) -> Unit,
     onMaxThrottle: (Int) -> Unit,
     onMaxSteer: (Int) -> Unit,
     onWheelLock: (Int) -> Unit,
     onDim: (Int) -> Unit,
     onGlass: (Int) -> Unit,
+    onOpenPicker: () -> Unit,
     onPickWallpaper: () -> Unit,
     onResetWallpaper: () -> Unit,
     onClose: () -> Unit
 ) {
     BackHandler(onBack = onClose)
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0E1B30), Color(0xFF050B14))))
+            .background(Color.Black.copy(alpha = 0.18f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() }
             .windowInsetsPadding(WindowInsets.displayCutout)
-            .padding(16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            GlassPill(
-                text = "BACK",
-                tint = Color(0xFFCBD5E1),
-                modifier = Modifier.width(120.dp),
-                onClick = onClose
-            )
-            Spacer(Modifier.width(16.dp))
-            Text("SETTINGS", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
-        }
-        Spacer(Modifier.height(12.dp))
         Column(
             Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .fillMaxWidth(0.5f)
+                .padding(10.dp)
+                .liquid(RoundedCornerShape(32.dp))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                .padding(16.dp)
         ) {
-            SettingStep(
-                "Throttle limit",
-                "Maximum F/B value (slider top = F this value, bottom = B this value). ESP accepts up to 99.",
-                maxThrottle, 10, 99, "", onMaxThrottle
-            )
-            SettingStep(
-                "Servo / steering range",
-                "Maximum L/R value sent (60 = full rudder swing set in ESP code). Lower = smaller rudder swing.",
-                maxSteer, 10, 60, "", onMaxSteer
-            )
-            SettingStep(
-                "Wheel rotation for full steering",
-                "How many degrees you rotate the wheel to reach the steering limit",
-                wheelLock, 60, 180, "°", onWheelLock
-            )
-            SettingStep(
-                "Glass transparency",
-                "Higher = more frosted white glass, lower = clearer",
-                glass, 5, 40, "%", onGlass
-            )
-            Column(Modifier.fillMaxWidth().glass().padding(14.dp)) {
-                Text("Wallpaper", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("Pick a photo, then crop, zoom and rotate it before saving", color = TextDim, fontSize = 12.sp)
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassPill("CHOOSE & EDIT", Color(0xFF6C5CE7), Modifier.weight(1f), onClick = onPickWallpaper)
-                    GlassPill("RESET", Color(0xFFCBD5E1), Modifier.weight(1f), onClick = onResetWallpaper)
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GearIcon(Color.White)
+                Spacer(Modifier.width(10.dp))
+                Text("Settings", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                GlassPill("DONE", Color(0xFF22C55E), Modifier.width(100.dp), onClick = onClose)
             }
-            SettingStep(
-                "Wallpaper dim",
-                "Darken the wallpaper so controls are easier to read",
-                dim, 0, 80, "%", onDim
-            )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Bluetooth connectivity (liquid glass)
+                val col = when (status) {
+                    ST_CONNECTED -> Emerald
+                    ST_CONNECTING -> Amber
+                    ST_FAILED, ST_LOST -> Crimson
+                    else -> TextDim
+                }
+                Column(Modifier.fillMaxWidth().card().padding(14.dp)) {
+                    Text("Bluetooth connectivity", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(12.dp).background(col, CircleShape))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (connected) "$status - $deviceName" else status,
+                            color = col, fontSize = 14.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    GlassPill(
+                        "PAIRED DEVICES", Color(0xFF6C5CE7), Modifier.fillMaxWidth(),
+                        icon = { BtIcon(Color.White, 18.dp) }, onClick = onOpenPicker
+                    )
+                }
+
+                // throttle mode
+                Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Throttle auto-off", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (autoOff) "ON: angul chharle throttle 0 (stop) hoye jabe"
+                            else "OFF: jekhane chharben (up/down) sekhanei latch thakbe",
+                            color = TextDim, fontSize = 12.sp
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    LiquidSwitch(autoOff, onAutoOff)
+                }
+
+                SettingStep(
+                    "Throttle limit",
+                    "Maximum F/B value sent (ESP accepts up to 99)",
+                    maxThrottle, 10, 99, "", onMaxThrottle
+                )
+                SettingStep(
+                    "Servo / steering range",
+                    "Maximum L/R value sent (60 = full rudder swing set in ESP code)",
+                    maxSteer, 10, 60, "", onMaxSteer
+                )
+                SettingStep(
+                    "Wheel rotation for full steering",
+                    "Degrees to rotate the wheel to reach the steering limit",
+                    wheelLock, 60, 180, "°", onWheelLock
+                )
+                SettingStep(
+                    "Glass strength",
+                    "Higher = more frosted, lower = clearer",
+                    glass, 5, 40, "%", onGlass
+                )
+                Column(Modifier.fillMaxWidth().card().padding(14.dp)) {
+                    Text("Wallpaper", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Pick a photo, then crop, zoom and rotate before saving (full quality)", color = TextDim, fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GlassPill("CHOOSE & EDIT", Color(0xFF6C5CE7), Modifier.weight(1f), onClick = onPickWallpaper)
+                        GlassPill("RESET", Color(0xFFCBD5E1), Modifier.weight(1f), onClick = onResetWallpaper)
+                    }
+                }
+                SettingStep(
+                    "Wallpaper dim",
+                    "0 = original wallpaper. Increase only if controls are hard to read",
+                    dim, 0, 80, "%", onDim
+                )
+                Spacer(Modifier.height(6.dp))
+            }
         }
     }
 }
@@ -895,15 +1152,15 @@ fun SettingStep(
     unit: String,
     onChange: (Int) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().glass().padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().card().padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(desc, color = TextDim, fontSize = 12.sp)
             }
-            Text("$value$unit", color = Cyan, fontSize = 28.sp, fontWeight = FontWeight.Black)
+            Text("$value$unit", color = Cyan, fontSize = 26.sp, fontWeight = FontWeight.Black)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             StepBtn("−") { onChange((value - 1).coerceIn(min, maxV)) }
             Slider(
@@ -913,9 +1170,9 @@ fun SettingStep(
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
                     activeTrackColor = Cyan,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+                    inactiveTrackColor = Color.White.copy(alpha = 0.25f)
                 ),
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
             )
             StepBtn("+") { onChange((value + 1).coerceIn(min, maxV)) }
         }
@@ -926,18 +1183,39 @@ fun SettingStep(
 fun StepBtn(label: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(44.dp)
+            .size(42.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.16f))
-            .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+        Text(label, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
     }
 }
 
-// ================= Wallpaper editor (crop / zoom / rotate) =================
+@Composable
+fun LiquidSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    Box(
+        Modifier
+            .size(width = 58.dp, height = 34.dp)
+            .clip(CircleShape)
+            .background(if (on) Emerald.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.18f))
+            .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+            .clickable { onChange(!on) }
+            .padding(3.dp)
+    ) {
+        Box(
+            Modifier
+                .align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(MetalV)
+        )
+    }
+}
+
+// ================= Wallpaper editor (crop / zoom / rotate, full quality) =================
 @Composable
 fun WallpaperEditor(
     src: Bitmap,
@@ -994,15 +1272,15 @@ fun WallpaperEditor(
         ) {
             GlassPill("CANCEL", Color(0xFFCBD5E1), Modifier.width(120.dp), onClick = onCancel)
             Text(
-                "Drag to move  •  Pinch to zoom  •  Twist to rotate",
+                "Drag to move  •  Pinch to zoom  •  Twist to rotate\nWhat you see = saved wallpaper",
                 color = Color.White,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f)
             )
             GlassPill("SAVE", Color(0xFF22C55E), Modifier.width(120.dp), onClick = {
-                val k = 1600f / wPx
-                val outW = 1600
+                val k = (3200f / wPx).coerceAtLeast(1f)
+                val outW = (wPx * k).roundToInt().coerceAtLeast(1)
                 val outH = (hPx * k).roundToInt().coerceAtLeast(1)
                 val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
                 val cv = AndroidCanvas(out)
@@ -1012,7 +1290,8 @@ fun WallpaperEditor(
                 m.postScale(sc * k, sc * k)
                 m.postRotate(rot)
                 m.postTranslate(wPx * k / 2f + off.x * k, hPx * k / 2f + off.y * k)
-                cv.drawBitmap(src, m, Paint(Paint.FILTER_BITMAP_FLAG))
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+                cv.drawBitmap(src, m, paint)
                 onSave(out)
             })
         }
@@ -1024,7 +1303,7 @@ fun WallpaperEditor(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.displayCutout)
                 .padding(12.dp)
-                .glass()
+                .liquid(RoundedCornerShape(24.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1036,7 +1315,7 @@ fun WallpaperEditor(
                     colors = SliderDefaults.colors(
                         thumbColor = Color.White,
                         activeTrackColor = Cyan,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
                     ),
                     modifier = Modifier.weight(1f)
                 )
@@ -1066,7 +1345,7 @@ fun WallpaperEditor(
                     colors = SliderDefaults.colors(
                         thumbColor = Color.White,
                         activeTrackColor = Cyan,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
                     ),
                     modifier = Modifier.weight(1f)
                 )
@@ -1094,22 +1373,9 @@ fun GlassPill(
     Row(
         modifier
             .height(48.dp)
-            .clip(CircleShape)
-            .background(Color(0xFF0B1424).copy(alpha = 0.25f))
-            .background(
-                Brush.verticalGradient(
-                    listOf(tint.copy(alpha = 0.75f), tint.copy(alpha = 0.40f))
-                )
-            )
-            .border(
-                1.dp,
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.12f))
-                ),
-                CircleShape
-            )
+            .liquid(CircleShape, tint, 0.50f)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1186,24 +1452,25 @@ fun PowerToggle(on: Boolean, onToggle: (Boolean) -> Unit) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Canvas(Modifier.size(36.dp)) {
+        Canvas(Modifier.size(38.dp)) {
             val c = center
             val r = size.minDimension / 2f
             drawCircle(brush = MetalV, radius = r, center = c)
+            drawCircle(Color(0xFF59626E), radius = r, center = c, style = Stroke(2.dp.toPx()))
             drawCircle(Color(0xFF2E3742), radius = r * 0.42f, center = c)
             val dir = if (on) -1f else 1f
             val tip = Offset(c.x, c.y + dir * r * 0.78f)
-            drawLine(color = Color(0xFF59626E), start = c, end = tip, strokeWidth = 7.dp.toPx(), cap = StrokeCap.Round)
-            drawLine(color = Color(0xFFE9EDF1), start = c, end = tip, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-            drawCircle(Color(0xFFF5F7F9), radius = 5.dp.toPx(), center = tip)
+            drawLine(color = Color(0xFF39424D), start = c, end = tip, strokeWidth = 8.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(color = Color(0xFFE9EDF1), start = c, end = tip, strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
+            drawCircle(Color(0xFFF5F7F9), radius = 5.5.dp.toPx(), center = tip)
         }
         Spacer(Modifier.width(6.dp))
         Column {
-            Text("POWER", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("POWER", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
             Text(
                 if (on) "ENABLE" else "LOCKED",
                 color = if (on) Emerald else Crimson,
-                fontSize = 11.sp, fontWeight = FontWeight.Bold
+                fontSize = 11.sp, fontWeight = FontWeight.Black
             )
         }
     }
@@ -1214,32 +1481,33 @@ fun DefaultWallpaper() {
     Canvas(Modifier.fillMaxSize()) {
         drawRect(
             brush = Brush.verticalGradient(
-                listOf(Color(0xFF1F4A78), Color(0xFF0B2038), Color(0xFF050D1A))
+                listOf(Color(0xFF2A6FB0), Color(0xFF0B2A4A), Color(0xFF050D1A))
             )
         )
         val w = size.width
         val h = size.height
-        for (i in 0 until 6) {
-            val baseY = h * (0.40f + i * 0.10f)
-            val amp = 8.dp.toPx() * (1f + i * 0.45f)
+        for (i in 0 until 7) {
+            val baseY = h * (0.38f + i * 0.09f)
+            val amp = h * 0.012f * (1f + i * 0.45f)
             val p = Path()
             p.moveTo(0f, baseY)
             var x = 0f
             while (x <= w) {
                 p.lineTo(x, baseY + sin((x / w) * 6.28318f * (2f + i) + i) * amp)
-                x += 8f
+                x += 10f
             }
-            drawPath(p, Cyan.copy(alpha = 0.12f), style = Stroke(2.dp.toPx()))
+            drawPath(p, Cyan.copy(alpha = 0.14f), style = Stroke(2.dp.toPx()))
         }
     }
 }
 
-// ================= Throttle (latching, metal) =================
+// ================= Throttle (full metal; latch or auto-off) =================
 @Composable
 fun ThrottleSlider(
     value: Int,
     maxV: Int,
     enabled: Boolean,
+    autoOff: Boolean,
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1247,17 +1515,17 @@ fun ThrottleSlider(
 
     BoxWithConstraints(
         modifier
-            .alpha(if (enabled) 1f else 0.45f)
-            .pointerInput(maxV, enabled) {
+            .alpha(if (enabled) 1f else 0.5f)
+            .pointerInput(maxV, enabled, autoOff) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     if (!enabled) return@awaitEachGesture
-                    val pad = 28.dp.toPx()
+                    val pad = 30.dp.toPx()
                     val h = size.height.toFloat()
                     val span = h - 2f * pad
                     val dead = (maxV / 40).coerceAtLeast(1)
                     val thumbY = pad + (0.5f - (latest.toFloat() / maxV) / 2f) * span
-                    val grab = if (abs(down.position.y - thumbY) <= 44.dp.toPx()) thumbY - down.position.y else 0f
+                    val grab = if (abs(down.position.y - thumbY) <= 48.dp.toPx()) thumbY - down.position.y else 0f
 
                     fun conv(y: Float): Int {
                         val t = ((y + grab - pad) / span).coerceIn(0f, 1f)
@@ -1275,24 +1543,25 @@ fun ThrottleSlider(
                             c.consume()
                         }
                     } while (ev.changes.any { it.pressed })
-                    // NO auto-return: value stays latched
+                    // latch: value stays. auto-off: release -> 0
+                    if (autoOff) onChange(0)
                 }
             }
     ) {
         val density = LocalDensity.current
         val hPx = with(density) { maxHeight.toPx() }
-        val padPx = with(density) { 28.dp.toPx() }
-        val thumbHPx = with(density) { 46.dp.toPx() }
+        val padPx = with(density) { 30.dp.toPx() }
+        val thumbHPx = with(density) { 50.dp.toPx() }
         val span = hPx - 2f * padPx
         val frac = value.toFloat() / maxV
         val thumbCenter = padPx + (0.5f - frac / 2f) * span
         val accent = if (value < 0) Amber else Cyan
 
         Canvas(Modifier.fillMaxSize()) {
-            val pad = 28.dp.toPx()
+            val pad = 30.dp.toPx()
             val sp = size.height - 2f * pad
             val cx = size.width / 2f
-            val railW = 18.dp.toPx()
+            val railW = 20.dp.toPx()
 
             // chrome rail
             drawRoundRect(
@@ -1301,8 +1570,15 @@ fun ThrottleSlider(
                 size = Size(railW, sp),
                 cornerRadius = CornerRadius(railW / 2f)
             )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.5f),
+                topLeft = Offset(cx - railW / 2f, pad),
+                size = Size(railW, sp),
+                cornerRadius = CornerRadius(railW / 2f),
+                style = Stroke(1.5.dp.toPx())
+            )
             // dark groove
-            val grooveW = 8.dp.toPx()
+            val grooveW = 9.dp.toPx()
             drawRoundRect(
                 color = Color(0xFF05090F),
                 topLeft = Offset(cx - grooveW / 2f, pad + 3.dp.toPx()),
@@ -1310,14 +1586,16 @@ fun ThrottleSlider(
                 cornerRadius = CornerRadius(grooveW / 2f)
             )
 
-            // metal ticks
+            // engraved metal ticks
             for (i in -10..10) {
                 val y = pad + (0.5f - i / 20f) * sp
                 val major = i % 5 == 0
                 val len = if (major) 14.dp.toPx() else 8.dp.toPx()
-                val col = if (major) Color(0xFFE6EAEE) else Color(0xFF9AA4B0)
+                val col = if (major) Color(0xFFF1F4F7) else Color(0xFFA9B3BF)
                 val sw = if (major) 2.5.dp.toPx() else 1.5.dp.toPx()
                 val gap = railW / 2f + 3.dp.toPx()
+                drawLine(color = Color.Black.copy(alpha = 0.45f), start = Offset(cx - gap - len, y + 1.5f), end = Offset(cx - gap, y + 1.5f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(color = Color.Black.copy(alpha = 0.45f), start = Offset(cx + gap, y + 1.5f), end = Offset(cx + gap + len, y + 1.5f), strokeWidth = sw, cap = StrokeCap.Round)
                 drawLine(color = col, start = Offset(cx - gap - len, y), end = Offset(cx - gap, y), strokeWidth = sw, cap = StrokeCap.Round)
                 drawLine(color = col, start = Offset(cx + gap, y), end = Offset(cx + gap + len, y), strokeWidth = sw, cap = StrokeCap.Round)
             }
@@ -1343,19 +1621,29 @@ fun ThrottleSlider(
             }
         }
 
-        // metal knob
+        // full metal knob with grip grooves
         val ts = RoundedCornerShape(14.dp)
         Box(
             Modifier
                 .align(Alignment.TopCenter)
                 .offset { IntOffset(0, (thumbCenter - thumbHPx / 2f).roundToInt()) }
-                .size(width = 88.dp, height = 46.dp)
+                .size(width = 96.dp, height = 50.dp)
                 .clip(ts)
                 .background(MetalV)
                 .border(2.dp, Color(0xFF59626E), ts)
                 .border(4.dp, Color.White.copy(alpha = 0.35f), ts),
             contentAlignment = Alignment.Center
         ) {
+            Canvas(Modifier.fillMaxSize()) {
+                for (i in 0 until 4) {
+                    val xl = size.width * (0.07f + i * 0.035f)
+                    val xr = size.width * (0.86f + i * 0.035f)
+                    drawLine(Color(0xFF59626E).copy(alpha = 0.8f), Offset(xl, size.height * 0.22f), Offset(xl, size.height * 0.78f), 1.6.dp.toPx())
+                    drawLine(Color.White.copy(alpha = 0.8f), Offset(xl + 2f, size.height * 0.22f), Offset(xl + 2f, size.height * 0.78f), 1.dp.toPx())
+                    drawLine(Color(0xFF59626E).copy(alpha = 0.8f), Offset(xr, size.height * 0.22f), Offset(xr, size.height * 0.78f), 1.6.dp.toPx())
+                    drawLine(Color.White.copy(alpha = 0.8f), Offset(xr + 2f, size.height * 0.22f), Offset(xr + 2f, size.height * 0.78f), 1.dp.toPx())
+                }
+            }
             val label = if (value < 0) "−${abs(value)}%" else "$value%"
             Text(label, color = Color(0xFF1B2430), fontSize = 19.sp, fontWeight = FontWeight.Black)
         }
@@ -1409,7 +1697,7 @@ fun SteeringWheel(
                             }
                         } while (ev.changes.any { it.pressed })
 
-                        // release: value -> 0 and wheel springs back
+                        // release: value -> 0 and wheel springs back to center
                         onSteer(0)
                         job = scope.launch {
                             animate(
@@ -1468,26 +1756,22 @@ fun SteeringWheel(
 
             // rotating thick metal steering wheel
             rotate(degrees = deg, pivot = c) {
-                // spokes
                 for (a in listOf(0f, 115f, 245f)) {
                     val e = polar(c, sz * 0.285f, a)
                     drawLine(color = Color(0xFF2F3843), start = c, end = e, strokeWidth = sz * 0.125f, cap = StrokeCap.Round)
                     drawLine(color = Color(0xFFC9D0D8), start = c, end = e, strokeWidth = sz * 0.095f, cap = StrokeCap.Round)
                     drawLine(color = Color.White.copy(alpha = 0.65f), start = c, end = e, strokeWidth = sz * 0.028f, cap = StrokeCap.Round)
                 }
-                // thick rim
                 drawCircle(Color(0xFF2F3843), radius = sz * 0.285f, center = c, style = Stroke(sz * 0.105f))
                 drawCircle(brush = chrome, radius = sz * 0.285f, center = c, style = Stroke(sz * 0.088f))
                 drawCircle(Color.White.copy(alpha = 0.55f), radius = sz * 0.305f, center = c, style = Stroke(sz * 0.008f))
                 drawCircle(Color.Black.copy(alpha = 0.35f), radius = sz * 0.242f, center = c, style = Stroke(sz * 0.005f))
-                // grip marker at top of rim
                 drawLine(
                     color = Color(0xFFD62839),
                     start = polar(c, sz * 0.245f, 0f),
                     end = polar(c, sz * 0.325f, 0f),
                     strokeWidth = sz * 0.02f, cap = StrokeCap.Round
                 )
-                // big hub
                 drawCircle(brush = chrome, radius = sz * 0.135f, center = c)
                 drawCircle(Color(0xFF2F3843), radius = sz * 0.135f, center = c, style = Stroke(sz * 0.010f))
                 drawCircle(
