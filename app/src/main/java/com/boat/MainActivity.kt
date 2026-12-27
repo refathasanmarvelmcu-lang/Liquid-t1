@@ -99,7 +99,6 @@ import java.io.OutputStream
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -135,52 +134,49 @@ val RedDome = Brush.verticalGradient(
     listOf(Color(0xFFFF7A84), Color(0xFFE11D2E), Color(0xFF9E0B18))
 )
 
-val LocalGlass = compositionLocalOf { 0.18f }
+val LocalGlass = compositionLocalOf { 0.70f }
 
-// ================= Liquid glass (clear glass, wallpaper stays visible) =================
+// ================= Liquid glass =================
 @Composable
 fun Modifier.liquid(
     shape: Shape = PanelShape,
     tint: Color = Color.White,
     tintAlpha: Float? = null
 ): Modifier {
-    val base = tintAlpha ?: (LocalGlass.current * 0.55f)
+    val g = LocalGlass.current
+    val base = tintAlpha ?: (g * 0.75f)
+    val scrimAlpha = (0.12f + g * 0.76f).coerceIn(0.10f, 0.92f)
     return this
         .clip(shape)
         .drawBehind {
-            // light scrim so white text stays readable
-            drawRect(Color.Black.copy(alpha = 0.12f))
-            // clear glass body
+            drawRect(Color.Black.copy(alpha = scrimAlpha))
             drawRect(
                 Brush.linearGradient(
                     listOf(
-                        tint.copy(alpha = base * 1.3f),
-                        tint.copy(alpha = base * 0.30f),
-                        tint.copy(alpha = base * 0.80f)
+                        tint.copy(alpha = (base * 0.7f).coerceIn(0f, 0.85f)),
+                        tint.copy(alpha = (base * 0.30f).coerceIn(0f, 0.60f)),
+                        tint.copy(alpha = (base * 0.55f).coerceIn(0f, 0.75f))
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(size.width, size.height)
                 )
             )
-            // top sheen
             drawRect(
                 Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
+                    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
                     startY = 0f, endY = size.height * 0.35f
                 )
             )
-            // specular glint: top-left
             drawRect(
                 Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = 0.34f), Color.Transparent),
+                    listOf(Color.White.copy(alpha = 0.24f), Color.Transparent),
                     center = Offset(0f, 0f),
                     radius = size.maxDimension * 0.55f
                 )
             )
-            // soft rim light: bottom-right
             drawRect(
                 Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = 0.20f), Color.Transparent),
+                    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
                     center = Offset(size.width, size.height),
                     radius = size.maxDimension * 0.45f
                 )
@@ -191,8 +187,8 @@ fun Modifier.liquid(
             Brush.linearGradient(
                 listOf(
                     Color.White.copy(alpha = 0.95f),
+                    Color.White.copy(alpha = 0.18f),
                     Color.White.copy(alpha = 0.12f),
-                    Color.White.copy(alpha = 0.08f),
                     Color.White.copy(alpha = 0.70f)
                 )
             ),
@@ -204,11 +200,11 @@ fun Modifier.card(): Modifier {
     val s = RoundedCornerShape(20.dp)
     return this
         .clip(s)
-        .background(Color.White.copy(alpha = 0.10f))
+        .background(Color(0xFF0A1320).copy(alpha = 0.72f))
         .border(
             1.dp,
             Brush.linearGradient(
-                listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.10f))
+                listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.14f))
             ),
             s
         )
@@ -255,16 +251,16 @@ class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("boat", MODE_PRIVATE) }
 
     // control state
-    private var throttle by mutableIntStateOf(0)       // -99..99  (+F / -B)
-    private var steer by mutableIntStateOf(0)          // -60..60  (+R / -L)
+    private var throttle by mutableIntStateOf(0)       // -100..100 (+F / -B)
+    private var steer by mutableIntStateOf(0)          // -90..90   (+R / -L)
     private var powerOn by mutableStateOf(true)
 
-    // settings state
-    private var maxThrottle by mutableIntStateOf(99)
-    private var maxSteer by mutableIntStateOf(60)
+    // settings state (all adjustable)
+    private var maxThrottle by mutableIntStateOf(100)
+    private var maxSteer by mutableIntStateOf(90)
     private var wheelLock by mutableIntStateOf(135)
     private var dim by mutableIntStateOf(0)
-    private var glassPct by mutableIntStateOf(18)
+    private var glassPct by mutableIntStateOf(70)
     private var autoOff by mutableStateOf(false)
     private var wallVersion by mutableIntStateOf(0)
     private var showSettings by mutableStateOf(false)
@@ -315,17 +311,16 @@ class MainActivity : ComponentActivity() {
         ctl.hide(WindowInsetsCompat.Type.systemBars())
         ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
-        maxThrottle = prefs.getInt("maxT", 99).coerceIn(10, 99)
-        maxSteer = prefs.getInt("maxS", 60).coerceIn(10, 60)
+        maxThrottle = prefs.getInt("maxT", 100).coerceIn(0, 100)
+        maxSteer = prefs.getInt("maxS", 90).coerceIn(10, 90)
         wheelLock = prefs.getInt("lock", 135).coerceIn(60, 180)
         dim = prefs.getInt("dim2", 0).coerceIn(0, 80)
-        glassPct = prefs.getInt("glass", 18).coerceIn(5, 40)
+        glassPct = prefs.getInt("glass", 70).coerceIn(5, 95)
         autoOff = prefs.getBoolean("autoOff", false)
 
         askPermissions()
 
         setContent {
-            // 100 ms sender: send on change, plus keepalive every 250 ms
             LaunchedEffect(Unit) {
                 var last = ""
                 var lastTime = 0L
@@ -359,7 +354,6 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 CompositionLocalProvider(LocalGlass provides glassPct / 100f) {
                     Box(Modifier.fillMaxSize().background(Color(0xFF06101F))) {
-                        // original wallpaper, no blur
                         val w = wall
                         if (w != null) {
                             Image(
@@ -422,12 +416,13 @@ class MainActivity : ComponentActivity() {
                                     prefs.edit().putBoolean("autoOff", v).apply()
                                 },
                                 onMaxThrottle = { v ->
-                                    maxThrottle = v.coerceIn(10, 99)
+                                    maxThrottle = v.coerceIn(0, 100)
                                     throttle = throttle.coerceIn(-maxThrottle, maxThrottle)
                                     prefs.edit().putInt("maxT", maxThrottle).apply()
                                 },
                                 onMaxSteer = { v ->
-                                    maxSteer = v.coerceIn(10, 60)
+                                    maxSteer = v.coerceIn(10, 90)
+                                    steer = steer.coerceIn(-maxSteer, maxSteer)
                                     prefs.edit().putInt("maxS", maxSteer).apply()
                                 },
                                 onWheelLock = { v ->
@@ -439,7 +434,7 @@ class MainActivity : ComponentActivity() {
                                     prefs.edit().putInt("dim2", dim).apply()
                                 },
                                 onGlass = { v ->
-                                    glassPct = v.coerceIn(5, 40)
+                                    glassPct = v.coerceIn(5, 95)
                                     prefs.edit().putInt("glass", glassPct).apply()
                                 },
                                 onOpenPicker = { openPicker() },
@@ -761,7 +756,6 @@ fun BoatScreen(
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // ---------- LEFT: full metal throttle ----------
         Column(
             Modifier
                 .width(124.dp)
@@ -784,7 +778,6 @@ fun BoatScreen(
             Text("BACK", color = Amber, fontSize = 12.sp, fontWeight = FontWeight.Black)
         }
 
-        // ---------- CENTER: info card ----------
         Column(
             Modifier
                 .weight(1f)
@@ -824,7 +817,6 @@ fun BoatScreen(
                 )
             }
 
-            // paired devices row -> opens picker window
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -846,7 +838,6 @@ fun BoatScreen(
                 Text("›", color = TextDim, fontSize = 30.sp)
             }
 
-            // steer + tx
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 val a = abs(steer)
                 val side = when {
@@ -868,7 +859,6 @@ fun BoatScreen(
                 }
             }
 
-            // buttons
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -891,7 +881,6 @@ fun BoatScreen(
             }
         }
 
-        // ---------- RIGHT: metal steering wheel ----------
         Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
             SteeringWheel(
                 steer = steer,
@@ -906,7 +895,7 @@ fun BoatScreen(
     }
 }
 
-// ================= Device picker (liquid glass window) =================
+// ================= Device picker =================
 @Composable
 fun DevicePicker(
     btOn: Boolean,
@@ -922,7 +911,7 @@ fun DevicePicker(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.22f))
+            .background(Color.Black.copy(alpha = 0.42f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() }
             .windowInsetsPadding(WindowInsets.displayCutout),
         contentAlignment = Alignment.Center
@@ -974,7 +963,7 @@ fun DevicePicker(
                         Modifier
                             .fillMaxWidth()
                             .clip(rs)
-                            .background(if (sel) Teal.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f))
+                            .background(if (sel) Teal.copy(alpha = 0.45f) else Color(0xFF0A1320).copy(alpha = 0.65f))
                             .border(if (sel) 2.dp else 1.dp, if (sel) Cyan else Color.White.copy(alpha = 0.30f), rs)
                             .clickable { onSelect(d) }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1008,7 +997,7 @@ fun DevicePicker(
     }
 }
 
-// ================= Settings (half-screen liquid glass window) =================
+// ================= Settings =================
 @Composable
 fun SettingsOverlay(
     status: String,
@@ -1035,7 +1024,7 @@ fun SettingsOverlay(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.18f))
+            .background(Color.Black.copy(alpha = 0.45f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() }
             .windowInsetsPadding(WindowInsets.displayCutout)
     ) {
@@ -1063,7 +1052,6 @@ fun SettingsOverlay(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Bluetooth connectivity (liquid glass)
                 val col = when (status) {
                     ST_CONNECTED -> Emerald
                     ST_CONNECTING -> Amber
@@ -1088,7 +1076,6 @@ fun SettingsOverlay(
                     )
                 }
 
-                // throttle mode
                 Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Throttle auto-off", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -1104,13 +1091,13 @@ fun SettingsOverlay(
 
                 SettingStep(
                     "Throttle limit",
-                    "Maximum F/B value sent (ESP accepts up to 99)",
-                    maxThrottle, 10, 99, "", onMaxThrottle
+                    "Adjustable maximum F/B value (0 - 100)",
+                    maxThrottle, 0, 100, "", onMaxThrottle
                 )
                 SettingStep(
                     "Servo / steering range",
-                    "Maximum L/R value sent (60 = full rudder swing set in ESP code)",
-                    maxSteer, 10, 60, "", onMaxSteer
+                    "Adjustable maximum L/R angle limit (10 - 90)",
+                    maxSteer, 10, 90, "°", onMaxSteer
                 )
                 SettingStep(
                     "Wheel rotation for full steering",
@@ -1118,9 +1105,9 @@ fun SettingsOverlay(
                     wheelLock, 60, 180, "°", onWheelLock
                 )
                 SettingStep(
-                    "Glass strength",
-                    "Higher = more frosted, lower = clearer",
-                    glass, 5, 40, "%", onGlass
+                    "Glass opacity",
+                    "Increase for solid dark glass & clear text, decrease for transparent",
+                    glass, 5, 95, "%", onGlass
                 )
                 Column(Modifier.fillMaxWidth().card().padding(14.dp)) {
                     Text("Wallpaper", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -1215,7 +1202,7 @@ fun LiquidSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-// ================= Wallpaper editor (crop / zoom / rotate, full quality) =================
+// ================= Wallpaper editor =================
 @Composable
 fun WallpaperEditor(
     src: Bitmap,
@@ -1227,10 +1214,10 @@ fun WallpaperEditor(
     val iw = src.width.toFloat()
     val ih = src.height.toFloat()
 
-    var q by remember { mutableIntStateOf(0) }            // number of 90° turns
-    var rot by remember { mutableFloatStateOf(0f) }       // total rotation (deg)
-    var zoomM by remember { mutableFloatStateOf(1f) }     // zoom over "cover" scale
-    var off by remember { mutableStateOf(Offset.Zero) }   // pan in screen px
+    var q by remember { mutableIntStateOf(0) }
+    var rot by remember { mutableFloatStateOf(0f) }
+    var zoomM by remember { mutableFloatStateOf(1f) }
+    var off by remember { mutableStateOf(Offset.Zero) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val density = LocalDensity.current
@@ -1261,7 +1248,6 @@ fun WallpaperEditor(
             }
         }
 
-        // top bar
         Row(
             Modifier
                 .align(Alignment.TopCenter)
@@ -1296,7 +1282,6 @@ fun WallpaperEditor(
             })
         }
 
-        // bottom tools
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -1501,7 +1486,7 @@ fun DefaultWallpaper() {
     }
 }
 
-// ================= Throttle (full metal; latch or auto-off) =================
+// ================= Throttle =================
 @Composable
 fun ThrottleSlider(
     value: Int,
@@ -1512,6 +1497,7 @@ fun ThrottleSlider(
     modifier: Modifier = Modifier
 ) {
     val latest by rememberUpdatedState(value)
+    val safeMax = max(1, maxV)
 
     BoxWithConstraints(
         modifier
@@ -1520,11 +1506,15 @@ fun ThrottleSlider(
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     if (!enabled) return@awaitEachGesture
+                    if (maxV == 0) {
+                        onChange(0)
+                        return@awaitEachGesture
+                    }
                     val pad = 30.dp.toPx()
                     val h = size.height.toFloat()
                     val span = h - 2f * pad
                     val dead = (maxV / 40).coerceAtLeast(1)
-                    val thumbY = pad + (0.5f - (latest.toFloat() / maxV) / 2f) * span
+                    val thumbY = pad + (0.5f - (latest.toFloat() / safeMax) / 2f) * span
                     val grab = if (abs(down.position.y - thumbY) <= 48.dp.toPx()) thumbY - down.position.y else 0f
 
                     fun conv(y: Float): Int {
@@ -1543,7 +1533,6 @@ fun ThrottleSlider(
                             c.consume()
                         }
                     } while (ev.changes.any { it.pressed })
-                    // latch: value stays. auto-off: release -> 0
                     if (autoOff) onChange(0)
                 }
             }
@@ -1553,7 +1542,7 @@ fun ThrottleSlider(
         val padPx = with(density) { 30.dp.toPx() }
         val thumbHPx = with(density) { 50.dp.toPx() }
         val span = hPx - 2f * padPx
-        val frac = value.toFloat() / maxV
+        val frac = if (maxV == 0) 0f else value.toFloat() / safeMax
         val thumbCenter = padPx + (0.5f - frac / 2f) * span
         val accent = if (value < 0) Amber else Cyan
 
@@ -1563,7 +1552,6 @@ fun ThrottleSlider(
             val cx = size.width / 2f
             val railW = 20.dp.toPx()
 
-            // chrome rail
             drawRoundRect(
                 brush = MetalDark,
                 topLeft = Offset(cx - railW / 2f, pad),
@@ -1577,7 +1565,6 @@ fun ThrottleSlider(
                 cornerRadius = CornerRadius(railW / 2f),
                 style = Stroke(1.5.dp.toPx())
             )
-            // dark groove
             val grooveW = 9.dp.toPx()
             drawRoundRect(
                 color = Color(0xFF05090F),
@@ -1586,7 +1573,6 @@ fun ThrottleSlider(
                 cornerRadius = CornerRadius(grooveW / 2f)
             )
 
-            // engraved metal ticks
             for (i in -10..10) {
                 val y = pad + (0.5f - i / 20f) * sp
                 val major = i % 5 == 0
@@ -1600,9 +1586,8 @@ fun ThrottleSlider(
                 drawLine(color = col, start = Offset(cx + gap, y), end = Offset(cx + gap + len, y), strokeWidth = sw, cap = StrokeCap.Round)
             }
 
-            // glowing fill from center to thumb
             val midY = size.height / 2f
-            val ty = pad + (0.5f - value.toFloat() / maxV / 2f) * sp
+            val ty = pad + (0.5f - frac / 2f) * sp
             val top = min(midY, ty)
             val bottom = max(midY, ty)
             if (bottom - top > 1f) {
@@ -1621,7 +1606,6 @@ fun ThrottleSlider(
             }
         }
 
-        // full metal knob with grip grooves
         val ts = RoundedCornerShape(14.dp)
         Box(
             Modifier
@@ -1650,7 +1634,7 @@ fun ThrottleSlider(
     }
 }
 
-// ================= Steering wheel (thick metal, auto-center) =================
+// ================= Steering wheel =================
 @Composable
 fun SteeringWheel(
     steer: Int,
@@ -1662,7 +1646,8 @@ fun SteeringWheel(
     var deg by remember { mutableFloatStateOf(0f) }
     var job by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
-    val needle = steer.toFloat() / maxSteer * 120f
+    val safeMaxSteer = max(1, maxSteer)
+    val needle = steer.toFloat() / safeMaxSteer * 120f
 
     BoxWithConstraints(modifier) {
         val s = maxHeight
@@ -1697,7 +1682,6 @@ fun SteeringWheel(
                             }
                         } while (ev.changes.any { it.pressed })
 
-                        // release: value -> 0 and wheel springs back to center
                         onSteer(0)
                         job = scope.launch {
                             animate(
@@ -1722,7 +1706,6 @@ fun SteeringWheel(
                 center = c
             )
 
-            // outer chrome bezel (thick)
             drawCircle(brush = chrome, radius = sz * 0.45f, center = c, style = Stroke(sz * 0.10f))
             drawCircle(Color.Black.copy(alpha = 0.40f), radius = sz * 0.50f, center = c, style = Stroke(sz * 0.006f))
             for (i in 0 until 12) {
@@ -1731,7 +1714,6 @@ fun SteeringWheel(
                 drawCircle(Color(0xFF55606C), radius = sz * 0.009f, center = p)
             }
 
-            // dial face
             drawCircle(
                 brush = Brush.radialGradient(
                     listOf(Color(0xFF2B3542), Color(0xFF0D131C)),
@@ -1740,7 +1722,6 @@ fun SteeringWheel(
                 radius = sz * 0.40f, center = c
             )
 
-            // gauge ticks
             for (i in 0..24) {
                 val a = -120f + i * 10f
                 val major = (i % 3 == 0)
@@ -1754,7 +1735,6 @@ fun SteeringWheel(
                 )
             }
 
-            // rotating thick metal steering wheel
             rotate(degrees = deg, pivot = c) {
                 for (a in listOf(0f, 115f, 245f)) {
                     val e = polar(c, sz * 0.285f, a)
@@ -1784,7 +1764,6 @@ fun SteeringWheel(
                 drawCircle(Color(0xFF59626E), radius = sz * 0.10f, center = c, style = Stroke(sz * 0.006f))
             }
 
-            // gauge needle (fixed layer)
             val tip = polar(c, sz * 0.37f, needle)
             val tail = polar(c, sz * 0.05f, needle + 180f)
             drawLine(color = Color.Black.copy(alpha = 0.4f), start = tail + Offset(2f, 3f), end = tip + Offset(2f, 3f), strokeWidth = sz * 0.022f, cap = StrokeCap.Round)
