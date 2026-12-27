@@ -137,13 +137,13 @@ val RedDome = Brush.verticalGradient(
 val LocalGlass = compositionLocalOf { 0.70f }
 
 // ================= Liquid glass =================
-@Composable
 fun Modifier.liquid(
     shape: Shape = PanelShape,
     tint: Color = Color.White,
-    tintAlpha: Float? = null
+    tintAlpha: Float? = null,
+    glass: Float = 0.70f
 ): Modifier {
-    val g = LocalGlass.current
+    val g = glass.coerceIn(0.05f, 0.95f)
     val base = tintAlpha ?: (g * 0.75f)
     val scrimAlpha = (0.12f + g * 0.76f).coerceIn(0.10f, 0.92f)
     return this
@@ -749,6 +749,7 @@ fun BoatScreen(
     onStop: () -> Unit,
     onSettings: () -> Unit
 ) {
+    val glass = LocalGlass.current
     Row(
         Modifier
             .fillMaxSize()
@@ -782,7 +783,7 @@ fun BoatScreen(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .liquid()
+                .liquid(glass = glass)
                 .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -907,6 +908,7 @@ fun DevicePicker(
     onConnect: () -> Unit,
     onClose: () -> Unit
 ) {
+    val glass = LocalGlass.current
     BackHandler(onBack = onClose)
     Box(
         Modifier
@@ -920,7 +922,7 @@ fun DevicePicker(
             Modifier
                 .fillMaxWidth(0.62f)
                 .fillMaxHeight(0.88f)
-                .liquid(RoundedCornerShape(32.dp))
+                .liquid(RoundedCornerShape(32.dp), glass = glass)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                 .padding(18.dp)
         ) {
@@ -1020,6 +1022,7 @@ fun SettingsOverlay(
     onResetWallpaper: () -> Unit,
     onClose: () -> Unit
 ) {
+    val glassAlpha = (glass / 100f).coerceIn(0.05f, 0.95f)
     BackHandler(onBack = onClose)
     Box(
         Modifier
@@ -1034,7 +1037,7 @@ fun SettingsOverlay(
                 .fillMaxHeight()
                 .fillMaxWidth(0.5f)
                 .padding(10.dp)
-                .liquid(RoundedCornerShape(32.dp))
+                .liquid(RoundedCornerShape(32.dp), glass = glassAlpha)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                 .padding(16.dp)
         ) {
@@ -1209,6 +1212,7 @@ fun WallpaperEditor(
     onSave: (Bitmap) -> Unit,
     onCancel: () -> Unit
 ) {
+    val glass = LocalGlass.current
     BackHandler(onBack = onCancel)
     val img = remember(src) { src.asImageBitmap() }
     val iw = src.width.toFloat()
@@ -1288,7 +1292,7 @@ fun WallpaperEditor(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.displayCutout)
                 .padding(12.dp)
-                .liquid(RoundedCornerShape(24.dp))
+                .liquid(RoundedCornerShape(24.dp), glass = glass)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1355,10 +1359,11 @@ fun GlassPill(
     icon: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val glass = LocalGlass.current
     Row(
         modifier
             .height(48.dp)
-            .liquid(CircleShape, tint, 0.50f)
+            .liquid(CircleShape, tint, 0.50f, glass = glass)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.Center,
